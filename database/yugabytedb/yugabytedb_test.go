@@ -11,7 +11,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/dhui/dktest"
 	"github.com/golang-migrate/migrate/v4"
 
 	_ "github.com/lib/pq"
@@ -25,20 +24,22 @@ import (
 const defaultPort = 5433
 
 var (
-	opts = dktest.Options{
+	opts = dktesting.Options{
 		Cmd:          []string{"bin/yugabyted", "start", "--daemon=false"},
 		PortRequired: true,
 		ReadyFunc:    isReady,
 		Timeout:      time.Duration(60) * time.Second,
 	}
-	// Released versions: https://docs.yugabyte.com/preview/releases/release-notes/
+	// Released versions: https://docs.yugabyte.com/stable/releases/ybdb-releases/
 	specs = []dktesting.ContainerSpec{
-		{ImageName: "yugabytedb/yugabyte:2.14.15.0-b57", Options: opts},
-		{ImageName: "yugabytedb/yugabyte:2.20.2.1-b3", Options: opts},
+		{ImageName: "yugabytedb/yugabyte:2025.2.2.2-b11", Options: opts},
+		{ImageName: "yugabytedb/yugabyte:2025.1.4.0-b103", Options: opts},
+		{ImageName: "yugabytedb/yugabyte:2024.2.9.0-b55", Options: opts},
+		{ImageName: "yugabytedb/yugabyte:2.20.12.0-b30", Options: opts},
 	}
 )
 
-func isReady(ctx context.Context, c dktest.ContainerInfo) bool {
+func isReady(ctx context.Context, c dktesting.ContainerInfo) bool {
 	ip, port, err := c.Port(defaultPort)
 	if err != nil {
 		log.Println("port error:", err)
@@ -60,7 +61,7 @@ func isReady(ctx context.Context, c dktest.ContainerInfo) bool {
 	return true
 }
 
-func createDB(t *testing.T, c dktest.ContainerInfo) {
+func createDB(t *testing.T, c dktesting.ContainerInfo) {
 	ip, port, err := c.Port(defaultPort)
 	if err != nil {
 		t.Fatal(err)
@@ -107,7 +108,7 @@ func Test(t *testing.T) {
 }
 
 func test(t *testing.T) {
-	dktesting.ParallelTest(t, specs, func(t *testing.T, ci dktest.ContainerInfo) {
+	dktesting.ParallelTest(t, specs, func(t *testing.T, ci dktesting.ContainerInfo) {
 		createDB(t, ci)
 
 		ip, port, err := ci.Port(defaultPort)
@@ -126,7 +127,7 @@ func test(t *testing.T) {
 }
 
 func testMigrate(t *testing.T) {
-	dktesting.ParallelTest(t, specs, func(t *testing.T, ci dktest.ContainerInfo) {
+	dktesting.ParallelTest(t, specs, func(t *testing.T, ci dktesting.ContainerInfo) {
 		createDB(t, ci)
 
 		ip, port, err := ci.Port(defaultPort)
@@ -150,7 +151,7 @@ func testMigrate(t *testing.T) {
 }
 
 func testMultiStatement(t *testing.T) {
-	dktesting.ParallelTest(t, specs, func(t *testing.T, ci dktest.ContainerInfo) {
+	dktesting.ParallelTest(t, specs, func(t *testing.T, ci dktesting.ContainerInfo) {
 		createDB(t, ci)
 
 		ip, port, err := ci.Port(defaultPort)
@@ -180,7 +181,7 @@ func testMultiStatement(t *testing.T) {
 }
 
 func testFilterCustomQuery(t *testing.T) {
-	dktesting.ParallelTest(t, specs, func(t *testing.T, ci dktest.ContainerInfo) {
+	dktesting.ParallelTest(t, specs, func(t *testing.T, ci dktesting.ContainerInfo) {
 		createDB(t, ci)
 
 		ip, port, err := ci.Port(defaultPort)

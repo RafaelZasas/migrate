@@ -1,3 +1,4 @@
+// Package dktesting runs migrate's database driver tests against Docker containers.
 package dktesting
 
 import (
@@ -5,21 +6,23 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/dhui/dktest"
-	"github.com/docker/docker/api/types/image"
-	"github.com/docker/docker/client"
+	"github.com/containerd/errdefs"
+	"github.com/moby/moby/client"
 )
 
 // ContainerSpec holds Docker testing setup specifications
 type ContainerSpec struct {
 	ImageName string
-	Options   dktest.Options
+	Options   Options
+	// RetryNotReady starts a new container if the first one does not get ready
+	// before Options.Timeout. Use it only for images that are known to fail to
+	// start now and then.
+	RetryNotReady bool
 }
 
 // Cleanup cleanups the ContainerSpec after a test run by removing the ContainerSpec's image
 func (s *ContainerSpec) Cleanup() (retErr error) {
-	// copied from dktest.RunContext()
-	dc, err := client.NewClientWithOpts(client.FromEnv, client.WithVersion("1.41"))
+	dc, err := newClient()
 	if err != nil {
 		return err
 	}
@@ -28,13 +31,12 @@ func (s *ContainerSpec) Cleanup() (retErr error) {
 			retErr = fmt.Errorf("error closing Docker client: %w", err)
 		}
 	}()
-	cleanupTimeout := s.Options.CleanupTimeout
-	if cleanupTimeout <= 0 {
-		cleanupTimeout = dktest.DefaultCleanupTimeout
-	}
-	ctx, timeoutCancelFunc := context.WithTimeout(context.Background(), cleanupTimeout)
-	defer timeoutCancelFunc()
-	if _, err := dc.ImageRemove(ctx, s.ImageName, image.RemoveOptions{Force: true, PruneChildren: true}); err != nil {
+	ctx, cancel := context.WithTimeout(context.Background(), cleanupTimeout)
+	defer cancel()
+	// Forget the pull before removing, so a later test pulls the image again.
+	pulls.Delete(s.ImageName)
+	_, err = dc.ImageRemove(ctx, s.ImageName, client.ImageRemoveOptions{Force: true, PruneChildren: true})
+	if err != nil && !errdefs.IsNotFound(err) {
 		return err
 	}
 	return nil
@@ -42,11 +44,9 @@ func (s *ContainerSpec) Cleanup() (retErr error) {
 
 // ParallelTest runs Docker tests in parallel
 func ParallelTest(t *testing.T, specs []ContainerSpec,
-	testFunc func(*testing.T, dktest.ContainerInfo)) {
+	testFunc func(*testing.T, ContainerInfo)) {
 
 	for i, spec := range specs {
-		spec := spec // capture range variable, see https://goo.gl/60w3p2
-
 		// Only test against one version in short mode
 		// TODO: order is random, maybe always pick first version instead?
 		if i > 0 && testing.Short() {
@@ -54,7 +54,7 @@ func ParallelTest(t *testing.T, specs []ContainerSpec,
 		} else {
 			t.Run(spec.ImageName, func(t *testing.T) {
 				t.Parallel()
-				dktest.Run(t, spec.ImageName, spec.Options, testFunc)
+				run(t, spec, testFunc)
 			})
 		}
 	}
